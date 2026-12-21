@@ -20,8 +20,9 @@ flowchart TD
     G -- "Yes" --> I["Embed 16:9 Video + VideoObject JSON-LD via WPVibe"]
     H --> I
     I --> J["Stage 5: Slice into Optimal N Fragments (4:5 LinkedIn + Faceless 9:16)"]
-    J --> K["Stage 6: Generate N Daily Scheduled Jobs (1 Short/Day, Incl. Weekends)"]
-    K --> L["Fan-Out Across All Channels + Network Lead Tagging + First-Comment Links"]
+    J --> K["Approval Gate 4: Confirm N-Day Fan-Out Schedule"]
+    K --> L["Stage 6: Auto-Install N Daily Jobs (--install) + Verify Live Schedule"]
+    L --> M["1 Short/Day (Incl. Weekends) + Network Lead Tagging + First-Comment Links"]
 ```
 
 ---
@@ -53,16 +54,21 @@ flowchart TD
 video-growth-engine-skill/
 ├── README.md
 ├── LICENSE
-├── install.sh
+├── install.sh                              # macOS / Linux installer
+├── install.ps1                             # Windows PowerShell installer
 └── skill/
     └── video-growth-engine/
-        ├── SKILL.md                            # Main agent skill runbook
+        ├── SKILL.md                            # Main agent skill runbook (with Approval Gates 1–4)
         ├── scripts/
-        │   ├── 01_ingest_and_transcribe.py     # ffprobe + WAV extract + Whisper + silence/cut draft
+        │   ├── 00_check_environment.py         # Cross-platform dependency doctor (macOS/Windows/Linux)
+        │   ├── 01_ingest_and_transcribe.py     # ffprobe + WAV extract + Whisper/faster-whisper + cut draft
         │   ├── 02_clean_edit_and_resync.py     # FFmpeg cut-edit + loudnorm + SRT/JSON timecode resync
         │   ├── 03_render_shorts.py             # 4:5 LinkedIn, Faceless 9:16, Dual-Host 9:16 + QA grid
-        │   └── 04_generate_schedule.py         # Generates N daily sidecar.json jobs + distribution queue
+        │   ├── 04_generate_schedule.py         # Generates & installs (--install) N daily sidecar.json jobs
+        │   └── 05_verify_schedules.py          # Cross-platform read-only LS RPC schedule verifier
         ├── references/
+        │   ├── installation-guide.md           # Full setup guide for macOS, Windows, and Linux
+        │   ├── approval-and-scheduling.md      # 4 mandatory user approval gates + auto-scheduling flow
         │   ├── pipeline-stages.md              # Detailed SOP for editing, enrichment, thumbnails, SEO/AEO
         │   ├── platform-playbooks.md           # Channel specs, browser upload guardrails, lead tagging, first comments
         │   └── wpvibe-blog-aeo.md              # WPVibe blog creation/embed, VideoObject schema, visual QA
@@ -76,32 +82,36 @@ video-growth-engine-skill/
 
 ---
 
-## Prerequisites
+## Prerequisites & Cross-Platform Setup
 
-- **CLI / Python:** `ffmpeg`, `ffprobe`, Python 3.10+, `pillow`, `numpy` (optional: `pyyaml` for `.yaml` configs)
-- **Local ASR:** `openai-whisper` (`whisper` CLI) or `faster-whisper`
-- **Optional (Life Sciences / Biotech visuals):** `rdkit`, Open-Source `pymol` (`pymol-open-source`, watermark-free)
-- **Optional MCP / Agent Tools:**
-  - `wpvibe` MCP server (for WordPress blog creation, embedding, and cache flush)
-  - Browser automation subagent (for multi-channel publishing & live visual QA)
-  - SEO connector (e.g., DataForSEO) for live YouTube & Search keyword research
-  - Image-generator subagent for 4-option thumbnail generation
+Full OS-specific commands for **macOS (Apple Silicon & Intel)**, **Windows (10/11 PowerShell)**, and **Linux (Ubuntu/Debian, Fedora, Arch)** are documented in [installation-guide.md](./skill/video-growth-engine/references/installation-guide.md).
+
+- **Required Local Tools:** `ffmpeg`, `ffprobe`, Python 3.10+, `pillow`, `numpy`, and local Whisper (`faster-whisper` recommended or `openai-whisper`)
+- **Optional (Biotech / Chemistry Visuals):** `rdkit` + **Open-Source PyMOL** (`pymol-open-source` via `conda-forge` — watermark-free)
+- **Optional (CLI / SEO / MCP):** `git`, `gh`, `curl` + DataForSEO API credentials, **WPVibe MCP** (WordPress blog creation/embed/cache flush), Antigravity **Browser** & **Image Generator** subagents
+
+Verify your machine in one command:
+```bash
+python3 skill/video-growth-engine/scripts/00_check_environment.py
+```
 
 ---
 
 ## Installation
 
-Install into Antigravity (global `~/.gemini/config/skills/`) or cross-agent (`~/.agents/skills/`):
-
+**macOS & Linux:**
 ```bash
 chmod +x install.sh
 ./install.sh
+# Or into a specific workspace:
+./install.sh --workspace /path/to/your/project
 ```
 
-Or install into a specific project workspace:
-
-```bash
-./install.sh --workspace /path/to/your/project
+**Windows (PowerShell):**
+```powershell
+.\install.ps1
+# Or into a specific workspace:
+.\install.ps1 -Workspace "C:\path\to\your\project"
 ```
 
 Then copy `skill/video-growth-engine/templates/config.example.json` to your working project directory as `config.json` and fill in your brand tokens, channel URLs, timezone, and ICP lead-filtering rules. (Local `config.json` / `config.yaml` files are gitignored.)

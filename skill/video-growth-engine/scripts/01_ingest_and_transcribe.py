@@ -64,7 +64,33 @@ def extract_wav(video_path: Path, wav_path: Path) -> None:
     ])
 
 
-def transcribe_whisper(wav_path: Path, workdir: Path, model: str, language: str | None) -> tuple[Path, Path]:
+def transcribe_whisper(wav_path: Path, workdir: Path, model: str, language: str | None, whisper_python: str | None = None) -> tuple[Path, Path]:
+    if whisper_python:
+        # Delegate to an isolated Python environment (e.g., conda/venv with faster-whisper)
+        helper = r"""
+import json, sys
+from faster_whisper import WhisperModel
+wav_p, out_srt, out_json, model_name, lang = sys.argv[1:6]
+lang = None if lang == "AUTO" else lang
+def fmt(sec):
+    ms = max(0, int(round(sec * 1000)))
+    h, r = divmod(ms, 3600000); m, r = divmod(r, 60000); s, ms = divmod(r, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+wm = WhisperModel(model_name, device="auto", compute_type="auto")
+segs_iter, _ = wm.transcribe(wav_p, language=lang, word_timestamps=True)
+segments, srt_lines = [], []
+for idx, seg in enumerate(segs_iter, 1):
+    words = [{"start": round(w.start, 3), "end": round(w.end, 3), "word": w.word} for w in (seg.words or [])]
+    segments.append({"id": idx - 1, "start": round(seg.start, 3), "end": round(seg.end, 3), "text": seg.text.strip(), "words": words})
+    srt_lines.append(f"{idx}\n{fmt(seg.start)} --> {fmt(seg.end)}\n{seg.text.strip()}\n")
+open(out_srt, "w", encoding="utf-8").write("\n".join(srt_lines))
+open(out_json, "w", encoding="utf-8").write(json.dumps({"segments": segments}, indent=2, ensure_ascii=False))
+"""
+        raw_srt = workdir / "raw_transcript.srt"
+        raw_json = workdir / "raw_words.json"
+        run_cmd([whisper_python, "-c", helper, str(wav_path), str(raw_srt), str(raw_json), model, language or "AUTO"])
+        return raw_srt, raw_json
+
     whisper_bin = shutil.which("whisper")
     if whisper_bin:
         cmd = [
@@ -230,6 +256,7 @@ def main():
     ap.add_argument("--input", required=True, help="Path to raw video file (1 video + 1 audio track)")
     ap.add_argument("--workdir", default="./work", help="Working output directory")
     ap.add_argument("--whisper-model", default="medium", help="Local Whisper model name (tiny/base/small/medium/large-v3)")
+    ap.add_argument("--whisper-python", default=None, help="Optional Python binary inside an isolated faster-whisper env")
     ap.add_argument("--language", default=None, help="Optional ISO language code (e.g., en)")
     ap.add_argument("--silence-db", type=float, default=-35.0, help="Silence threshold in dB (default: -35)")
     ap.add_argument("--min-silence", type=float, default=0.75, help="Minimum silence duration to trim (seconds)")
@@ -255,7 +282,7 @@ def main():
     extract_wav(video_path, wav_path)
 
     print(f"[3/4] Running local Whisper ({args.whisper_model}) with word timestamps...")
-    raw_srt, raw_json = transcribe_whisper(wav_path, workdir, args.whisper_model, args.language)
+    raw_srt, raw_json = transcribe_whisper(wav_path, workdir, args.whisper_model, args.language, args.whisper_python)
     print(f"      Wrote {raw_srt.name} and {raw_json.name}")
 
     print(f"[4/4] Detecting silences (>{args.min_silence}s @ {args.silence_db}dB) and drafting cut_plan.json...")

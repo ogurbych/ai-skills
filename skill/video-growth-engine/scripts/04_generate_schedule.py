@@ -15,6 +15,7 @@ import argparse
 import datetime as dt
 import json
 import re
+import shutil
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -134,6 +135,9 @@ def main():
     ap.add_argument("--shorts-dir", required=True, help="Directory containing linkedin_4x5/ and faceless_9x16/")
     ap.add_argument("--start-date", default=None, help="YYYY-MM-DD for Day 1 (default: tomorrow in configured timezone)")
     ap.add_argument("--day-offset", type=int, default=0, help="Optional offset added to day numbering (e.g., 1 when Day 1 was already posted)")
+    ap.add_argument("--preseed-leads", default=None, help="Optional JSON file of already-tagged leads to pre-seed tagged_leads_ledger.json")
+    ap.add_argument("--install", action="store_true", help="Copy generated sidecars into ~/.gemini/config/sidecars/ (always DISABLED until user enables)")
+    ap.add_argument("--sidecars-dir", default=None, help="Override target sidecars directory when using --install (default: ~/.gemini/config/sidecars)")
     ap.add_argument("--out-dir", default="./schedules", help="Output directory for generated sidecar.json files and queue ledger")
     args = ap.parse_args()
 
@@ -162,7 +166,9 @@ def main():
     queue_path = out_dir / "distribution_queue.json"
     ledger_path = out_dir / "tagged_leads_ledger.json"
 
-    if not ledger_path.exists():
+    if args.preseed_leads and Path(args.preseed_leads).expanduser().exists():
+        shutil.copy2(Path(args.preseed_leads).expanduser().resolve(), ledger_path)
+    elif not ledger_path.exists():
         ledger_path.write_text(json.dumps({"campaign": campaign, "tagged_leads": []}, indent=2), encoding="utf-8")
 
     service_url = args.service_url or cfg.get("brand", {}).get("service_url", cfg.get("brand", {}).get("website_url", ""))
@@ -241,7 +247,20 @@ def main():
     queue_path.write_text(json.dumps(queue_payload, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"\n[OK] Wrote {total_in_batch} sidecar.json files under: {sidecars_root}")
     print(f"[OK] Wrote distribution ledger: {queue_path}")
-    print("\nNote: Copy sidecars/* into ~/.gemini/config/sidecars/ — each automation starts DISABLED until enabled by the user.")
+
+    if args.install:
+        target_root = Path(args.sidecars_dir).expanduser().resolve() if args.sidecars_dir else (Path.home() / ".gemini" / "config" / "sidecars")
+        target_root.mkdir(parents=True, exist_ok=True)
+        print(f"\nInstalling {total_in_batch} scheduled automations into {target_root} (ALL START DISABLED):")
+        for d in queue_days:
+            sid = d["sidecar_id"]
+            dst = target_root / sid
+            dst.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(sidecars_root / sid / "sidecar.json", dst / "sidecar.json")
+            print(f"  <automation-card sidecar-id=\"{sid}\"></automation-card>")
+        print("\nNext: Verify discovery with 05_verify_schedules.py --queue", queue_path)
+    else:
+        print("\nNote: Pass --install (after user approval) to place these into ~/.gemini/config/sidecars/ (every job starts DISABLED until user enables).")
 
 
 if __name__ == "__main__":

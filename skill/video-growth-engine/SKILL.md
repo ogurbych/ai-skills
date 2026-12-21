@@ -15,16 +15,23 @@ description: >-
 Turns a single raw video (`1 video track + 1 audio track`) into a complete omnichannel content campaign: cleaned & enriched YouTube anchor video, SEO/AEO company blog post via WPVibe, platform-native Shorts, and **`N` daily scheduled distribution jobs** (1 Short/day across all channels, including weekends).
 
 Read detailed references only when entering each stage:
+- Cross-platform tool setup (macOS, Windows, Linux): [installation-guide.md](./references/installation-guide.md)
+- User approval gates & automatic scheduling verification: [approval-and-scheduling.md](./references/approval-and-scheduling.md)
 - Editing, visual enrichment, thumbnails & SEO/AEO: [pipeline-stages.md](./references/pipeline-stages.md)
 - WPVibe blog creation/embed & `VideoObject` schema: [wpvibe-blog-aeo.md](./references/wpvibe-blog-aeo.md)
 - Platform formatting, browser upload guardrails, lead tagging & first-comment rules: [platform-playbooks.md](./references/platform-playbooks.md)
 
 ---
 
-## Expected Input & Setup
+## Stage 0 — Environment Check & Setup
 
-1. **Raw video:** Single MP4/MOV file with **1 video track and 1 audio track**.
-2. **Project config:** Load the user's `config.json` (or `.yaml` — initialize from [config.example.json](./templates/config.example.json) or [config.example.yaml](./templates/config.example.yaml)) defining:
+1. **Verify local dependencies first:**
+   ```bash
+   python3 ./scripts/00_check_environment.py
+   ```
+   If any required tool (`ffmpeg`, `ffprobe`, `Pillow`, `numpy`, local Whisper) is missing, follow [installation-guide.md](./references/installation-guide.md) for the user's OS (**macOS, Windows, or Linux**).
+2. **Raw video input:** Single MP4/MOV file with **1 video track and 1 audio track**.
+3. **Project config:** Load the user's `config.json` (or `.yaml` — initialize from [config.example.json](./templates/config.example.json) or [config.example.yaml](./templates/config.example.yaml)) defining:
    - Brand tokens (colors, fonts, logo path, optional surname/PII redaction list)
    - Target service / blog URL and WordPress site identifier (for WPVibe)
    - Social channels (LinkedIn Company, Personal LinkedIn, LinkedIn Newsletter, Company YouTube, Personal YouTube, X, Company Instagram, Personal Instagram, TikTok)
@@ -45,8 +52,8 @@ Never skip directly to enrichment or Shorts on an uncleaned raw video.
      --whisper-model medium
    ```
    - Validates stream layout (`ffprobe`: 1 video + 1 audio track), extracts `audio_16k.wav`, runs local Whisper (`--word_timestamps True`) to produce `raw_transcript.srt` + `raw_words.json`, and detects dead air (`>0.75s`), trailing ASR hallucinations, and candidate cut boundaries into `work/cut_plan.json`.
-2. **Review & refine `cut_plan.json`:**
-   - Inspect `raw_transcript.srt` and `work/cut_plan.json` to also remove false starts, verbal stumbles, off-topic chatter, or retakes while preserving natural breathing room (`120–180 ms` pad around cuts).
+2. **Approval Gate 1 — Review & refine `cut_plan.json`:**
+   - Inspect `raw_transcript.srt` and `work/cut_plan.json` to remove false starts, verbal stumbles, off-topic chatter, or retakes while preserving natural breathing room (`120–180 ms` pad around cuts). Confirm the cut summary with the user before rendering (unless the user pre-approved full Stage 1).
 3. **Clean-edit video & update SRT with exact post-cut timecodes:**
    ```bash
    python3 ./scripts/02_clean_edit_and_resync.py \
@@ -86,12 +93,13 @@ See [pipeline-stages.md](./references/pipeline-stages.md) for full asset & QA gu
    - SEO YouTube Description — **MUST link to the company blog post and/or target service page in the opening lines**
    - ≤500-character YouTube tag list
    - **YouTube AI Disclosure check:** If real speakers and real voices were NOT synthetically altered (standard charts/graphics/visuals only), set **Altered content = No**.
+3. **Approval Gate 2:** Present the 4 thumbnails + CTA ranking, top 3 titles, description (with blog/service links), and AI disclosure check; get user selection before Stage 4 live publishing.
 
 ---
 
 ## Stage 4 — Anchor Publishing (YouTube + Company Blog via WPVibe)
 
-Follow [wpvibe-blog-aeo.md](./references/wpvibe-blog-aeo.md) strictly. Always get user approval before publishing live edits to the company website.
+Follow [wpvibe-blog-aeo.md](./references/wpvibe-blog-aeo.md) and **Approval Gate 3** ([approval-and-scheduling.md](./references/approval-and-scheduling.md)) strictly. Always present a numbered approval list and get explicit user approval before publishing live edits to the company website.
 
 1. **Publish full video on YouTube:**
    - Upload `output/enriched_master.mp4`, attach `work/youtube_clean.srt`, set the winning thumbnail, SEO title/tags, and description **linking directly to the company blog post and/or relevant service page**.
@@ -125,11 +133,18 @@ Follow [wpvibe-blog-aeo.md](./references/wpvibe-blog-aeo.md) strictly. Always ge
 
 ---
 
-## Stage 6 — Daily Scheduled Fan-Out Distribution (1 Short / Day, Including Weekends)
+## Stage 6 — Approval Gate & Automatic Daily Fan-Out Scheduling (1 Short / Day, Including Weekends)
 
-**NEVER publish all `N` Shorts at once.** Distribute **1 Short per calendar day, 7 days/week (including Saturdays and Sundays)**, creating **`N` scheduled jobs** — one job per optimal video fragment.
+**NEVER publish all `N` Shorts at once, and NEVER auto-enable background schedules without user approval.** Follow [approval-and-scheduling.md](./references/approval-and-scheduling.md) strictly:
 
-1. **Generate `N` daily scheduled automation jobs + distribution queue:**
+1. **Approval Gate 4 — Confirm Fan-Out Schedule with User (`ask_question`):**
+   - Present the `N`-day calendar schedule (`1 Short/day`, **7 days/week including Saturdays and Sundays**, local `CRON_TZ` posting hour), enabled channels, lead-tagging exclusions, and first-comment links (`youtube_url` + `blog_url`).
+   - Ask the user whether to:
+     - **(Recommended)** Publish Day 1 (`Short 01`) live now and automatically schedule Days `2..N`
+     - Automatically schedule all `N` days starting tomorrow
+     - Generate schedule files only without installing automations
+2. **Generate & Install `N` Daily Scheduled Automation Jobs (`--install`):**
+   - Announce the automation display names to the user first, then run:
    ```bash
    python3 ./scripts/04_generate_schedule.py \
      --manifest "./work/shorts_manifest.json" \
@@ -139,12 +154,20 @@ Follow [wpvibe-blog-aeo.md](./references/wpvibe-blog-aeo.md) strictly. Always ge
      --service-url "https://example.com/services/target-service/" \
      --shorts-dir "./output/shorts" \
      --start-date "YYYY-MM-DD" \
-     --out-dir "./schedules"
+     --day-offset 1 \
+     --preseed-leads "./schedules/tagged_leads_ledger.json" \
+     --out-dir "./schedules" \
+     --install
    ```
-   - Writes `N` Antigravity scheduled automation configs (`schedules/sidecars/<job-id>/sidecar.json`) with exact `CRON_TZ=<IANA_TZ>` dates covering consecutive days **including weekends**, plus `schedules/distribution_queue.json` and an empty `schedules/tagged_leads_ledger.json`.
-   - When installing these into `~/.gemini/config/sidecars/<job-id>/sidecar.json`, follow the `automation` skill strictly:
-     - Every newly created scheduled automation starts **DISABLED** — never enable it yourself; surface `<automation-card sidecar-id="<job-id>"></automation-card>` so the user enables each job after review.
-2. **Mandatory per-day publishing rules (enforced inside every scheduled job prompt — see [platform-playbooks.md](./references/platform-playbooks.md)):**
+   - Writes `N` (or `N-1`) Antigravity scheduled automation configs into `~/.gemini/config/sidecars/<job-id>/sidecar.json` (cross-platform on macOS, Windows, and Linux) with exact `CRON_TZ=<IANA_TZ>` consecutive dates **including weekends**, scoped read/write permissions, `schedules/distribution_queue.json`, and pre-seeded `schedules/tagged_leads_ledger.json`.
+3. **Verify Discovery, Emit `<automation-card>` Pills & Confirm Live Enablement:**
+   - Run read-only discovery check:
+     ```bash
+     python3 ./scripts/05_verify_schedules.py --queue "./schedules/distribution_queue.json"
+     ```
+   - State boldly on the first line that all scheduled automations are created **DISABLED** and will not run until enabled, emit each `<automation-card sidecar-id="<job-id>"></automation-card>` on its own raw line, and ask via `ask_question` once enabled.
+   - After the user confirms enablement, re-run `05_verify_schedules.py --queue "./schedules/distribution_queue.json"` and report confirmed `ENABLED`, `SIDECAR_STATUS_RUNNING`, and exact next execution timestamps.
+4. **Mandatory per-day publishing rules (enforced inside every scheduled job prompt — see [platform-playbooks.md](./references/platform-playbooks.md)):**
    - **All available channels:** Publish the day's Short across LinkedIn Company Page, Personal LinkedIn, LinkedIn Newsletter (Day 1 / anchor edition), Company YouTube Shorts, Personal YouTube Shorts, X, Company Instagram, Personal Instagram, and TikTok.
    - **Network lead tagging (LinkedIn):** On EVERY LinkedIn post, tag **5–10 best-matching 1st-degree potential ICP leads** from the user's network. Use distinct, non-overlapping leads across Company Page vs Personal profile and across Days `1..N`, updating `tagged_leads_ledger.json`. Enforce all exclusion rules in `config.yaml` (no BD/sales titles, no agencies/dev shops, no restricted clients/partners, skip mention-restricted accounts).
    - **First-comment links on EVERY platform:** Immediately after publishing each Short, post a **first comment (or X self-reply)** containing clickable links to **both the full YouTube video (`youtube_url`) and the company blog post (`blog_url`)**.
