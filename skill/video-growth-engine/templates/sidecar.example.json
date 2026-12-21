@@ -1,0 +1,16 @@
+{
+  "builtin": "schedule",
+  "args": [
+    "CRON_TZ=Europe/Berlin 0 14 22 12 *",
+    "agentapi",
+    "new-conversation",
+    "--",
+    "Publish Day 1 Short (Short_01_core_metric_hook) across all enabled social channels per video-growth-engine skill: tag 5-10 fresh non-overlapping 1st-degree ICP leads on LinkedIn, and post a first comment (or X reply) linking BOTH the full YouTube video and the company blog post on every platform."
+  ],
+  "restart_policy": "always",
+  "display_name": "Short 01 Daily Fan-Out (Dec 22)",
+  "description": "One-shot daily scheduled job for Short 01 across all configured social channels (part of N-day sequential fan-out including weekends).",
+  "agent_permissions": {
+    "access_grants": []
+  }
+}

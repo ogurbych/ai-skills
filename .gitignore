@@ -1,0 +1,35 @@
+# Local configs & secrets (never commit personal channels, exclusions, or keys)
+config.json
+config.local.json
+config.yaml
+config.local.yaml
+glossary.local.json
+tagged_leads_ledger.json
+distribution_queue.json
+.env
+.env.*
+
+# Media & render outputs
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.mp3
+*.m4a
+*.srt
+*.vtt
+work/
+output/
+inserts/
+shorts/
+thumbnails/
+schedules/
+qa/
+
+# Python & OS
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+Thumbs.db

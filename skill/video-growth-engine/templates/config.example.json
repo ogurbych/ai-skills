@@ -1,0 +1,110 @@
+{
+  "project": {
+    "name": "example-video-campaign",
+    "timezone": "Europe/Berlin",
+    "daily_post_hour": 14,
+    "daily_post_minute": 0,
+    "redact_terms": []
+  },
+  "brand": {
+    "company_name": "Your Company",
+    "website_url": "https://example.com/",
+    "service_url": "https://example.com/services/core-service/",
+    "cta_eyebrow": "FULL WALKTHROUGH + CHECKLIST",
+    "cta_text": "Watch full video & read the guide -> example.com",
+    "logo_white_path": "",
+    "font_dir": "",
+    "colors": {
+      "bg_dark": [15, 10, 38],
+      "bg_peak": [46, 28, 108],
+      "pill_bg": [56, 36, 124],
+      "border": [86, 68, 158],
+      "text_primary": [255, 255, 255],
+      "text_muted": [182, 178, 212],
+      "accent_teal": [14, 165, 200],
+      "accent_amber": [245, 158, 11]
+    }
+  },
+  "video_layout": {
+    "main_crop": [1920, 1080, 0, 0],
+    "speaker_cams": {
+      "enabled": false,
+      "left_crop": [520, 272, 1400, 675],
+      "right_crop": [520, 272, 1400, 145]
+    }
+  },
+  "wordpress_wpvibe": {
+    "enabled": true,
+    "site_domain": "example.com",
+    "target_blog_slug": ""
+  },
+  "channels": {
+    "linkedin_company": {
+      "enabled": true,
+      "url": "https://www.linkedin.com/company/YOUR_COMPANY_ID/admin/dashboard/",
+      "video_format": "linkedin_4x5",
+      "tag_leads": true,
+      "min_leads": 5,
+      "max_leads": 10
+    },
+    "linkedin_personal": {
+      "enabled": true,
+      "url": "https://www.linkedin.com/in/your-handle/",
+      "video_format": "linkedin_4x5",
+      "tag_leads": true,
+      "min_leads": 5,
+      "max_leads": 10
+    },
+    "linkedin_newsletter": {
+      "enabled": true,
+      "url": "https://www.linkedin.com/newsletters/your-newsletter-slug/",
+      "day_only": 1
+    },
+    "youtube_company": {
+      "enabled": true,
+      "url": "https://www.youtube.com/@yourcompany",
+      "video_format": "faceless_9x16"
+    },
+    "youtube_personal": {
+      "enabled": true,
+      "url": "https://www.youtube.com/@yourhandle",
+      "video_format": "faceless_9x16"
+    },
+    "x_personal": {
+      "enabled": true,
+      "url": "https://x.com/yourhandle",
+      "video_format": "faceless_9x16"
+    },
+    "instagram_company": {
+      "enabled": true,
+      "url": "https://www.instagram.com/yourcompany/",
+      "video_format": "faceless_9x16"
+    },
+    "instagram_personal": {
+      "enabled": true,
+      "url": "https://www.instagram.com/yourhandle/",
+      "video_format": "faceless_9x16"
+    },
+    "tiktok_personal": {
+      "enabled": true,
+      "url": "https://www.tiktok.com/@yourhandle",
+      "video_format": "faceless_9x16"
+    }
+  },
+  "lead_tagging": {
+    "icp_description": "Decision-makers, R&D heads, VP/Director technical leaders at funded or revenue-generating product companies relevant to the video topic.",
+    "exclude_titles": [
+      "Business Development",
+      "Sales",
+      "Account Executive",
+      "Recruiter",
+      "Talent Acquisition"
+    ],
+    "exclude_company_types": [
+      "Software outsourcing agencies",
+      "Competing consulting / dev shops",
+      "Unfunded pre-product projects"
+    ],
+    "exclude_names_or_companies": []
+  }
+}

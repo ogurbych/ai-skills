@@ -1,0 +1,29 @@
+{
+  "campaign_id": "example-video-campaign",
+  "source_enriched_video": "./output/enriched_master.mp4",
+  "optimal_fragment_count": 3,
+  "shorts": [
+    {
+      "id": "Short_01_core_metric_hook",
+      "day_index": 1,
+      "start_s": 5.2,
+      "end_s": 54.0,
+      "eyebrow": "CORE BENCHMARK",
+      "hook_line_1": "Same Model. Same Data.",
+      "hook_line_2": "Why Did Accuracy Drop 23%?",
+      "youtube_title": "Why Random Splits Lie in AI Validation (0.74 vs 0.51) #shorts",
+      "linkedin_company_copy": "Same model. Same dataset. Score dropped from 0.74 to 0.51 when we tested on unseen groups instead of random splits.\n\nWatch this 49s clip to see why standard validation misleads production teams.",
+      "linkedin_personal_copy": "We ran the exact same model on the exact same dataset and watched R² drop from 0.74 to 0.51.\n\nNothing changed in the architecture - only how we split the test set. Worth 49 seconds if your team ships predictive models.",
+      "x_copy": "Same model. Same dataset. R² dropped from 0.74 to 0.51.\n\nWatch this 49s clip to see why random splits flatter models - and what happens when you hold out whole groups.",
+      "instagram_company_copy": "Same model. Same dataset. R² dropped from 0.74 to 0.51.\n\nRandom splits hide near-duplicates inside training clusters. Full breakdown + checklist linked in the first comment.",
+      "instagram_personal_copy": "Same model. Same dataset. R² dropped from 0.74 to 0.51.\n\nHolding out entire unseen groups shows what actually generalizes in production. Full breakdown linked in the first comment.",
+      "tiktok_copy": "Same model. Same dataset. R² dropped from 0.74 to 0.51 when we held out unseen groups instead of random rows. Full breakdown linked in the first comment. #MachineLearning #AI #DataScience",
+      "hashtags": [
+        "#MachineLearning",
+        "#AI",
+        "#DataScience",
+        "#MLOps"
+      ]
+    }
+  ]
+}

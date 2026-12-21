@@ -1,0 +1,33 @@
+{
+  "source_video": "/path/to/raw_video.mp4",
+  "source_duration_s": 420.5,
+  "keep_segments": [
+    {
+      "start": 2.4,
+      "end": 148.2,
+      "note": "Clean intro and core thesis"
+    },
+    {
+      "start": 151.8,
+      "end": 398.6,
+      "note": "Trimmed 3.6s stumble/pause at 148.2-151.8"
+    }
+  ],
+  "removed_notes": [
+    {
+      "start": 0.0,
+      "end": 2.4,
+      "reason": "Leading silence / setup"
+    },
+    {
+      "start": 148.2,
+      "end": 151.8,
+      "reason": "Dead air / retake"
+    },
+    {
+      "start": 398.6,
+      "end": 420.5,
+      "reason": "Trailing room tone / ASR hallucination"
+    }
+  ]
+}
