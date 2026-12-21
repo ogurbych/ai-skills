@@ -52,8 +52,15 @@ def build_daily_prompt(
     channels = cfg.get("channels", {})
     lead_cfg = cfg.get("lead_tagging", {})
     cid = short["id"]
-    vid_4x5 = shorts_dir / "linkedin_4x5" / f"{cid}_linkedin_4x5.mp4"
-    vid_9x16 = shorts_dir / "faceless_9x16" / f"{cid}_faceless_9x16.mp4"
+    vid_4x5 = Path(short["video_4x5_path"]) if short.get("video_4x5_path") else (shorts_dir / "linkedin_4x5" / f"{cid}_linkedin_4x5.mp4")
+    if short.get("video_9x16_path"):
+        vid_9x16 = Path(short["video_9x16_path"])
+    elif (shorts_dir / "faceless_9x16" / f"{cid}_faceless_9x16.mp4").exists():
+        vid_9x16 = shorts_dir / "faceless_9x16" / f"{cid}_faceless_9x16.mp4"
+    elif (shorts_dir / "youtube_shorts_faceless" / f"{cid}_yt_short.mp4").exists():
+        vid_9x16 = shorts_dir / "youtube_shorts_faceless" / f"{cid}_yt_short.mp4"
+    else:
+        vid_9x16 = shorts_dir / "faceless_9x16" / f"{cid}_faceless_9x16.mp4"
 
     first_comment = (
         f"Full walkthrough on YouTube: {youtube_url}\n"
@@ -126,6 +133,7 @@ def main():
     ap.add_argument("--service-url", default="", help="Optional company service page URL")
     ap.add_argument("--shorts-dir", required=True, help="Directory containing linkedin_4x5/ and faceless_9x16/")
     ap.add_argument("--start-date", default=None, help="YYYY-MM-DD for Day 1 (default: tomorrow in configured timezone)")
+    ap.add_argument("--day-offset", type=int, default=0, help="Optional offset added to day numbering (e.g., 1 when Day 1 was already posted)")
     ap.add_argument("--out-dir", default="./schedules", help="Output directory for generated sidecar.json files and queue ledger")
     args = ap.parse_args()
 
@@ -158,20 +166,22 @@ def main():
         ledger_path.write_text(json.dumps({"campaign": campaign, "tagged_leads": []}, indent=2), encoding="utf-8")
 
     service_url = args.service_url or cfg.get("brand", {}).get("service_url", cfg.get("brand", {}).get("website_url", ""))
-    total = len(shorts)
+    total_in_batch = len(shorts)
+    total_campaign = total_in_batch + args.day_offset
     queue_days = []
 
-    print(f"Generating {total} daily scheduled jobs (7 days/week, including weekends) in {tz_name} at {hour:02d}:{minute:02d}:")
+    print(f"Generating {total_in_batch} daily scheduled jobs (7 days/week, including weekends) in {tz_name} at {hour:02d}:{minute:02d}:")
     for idx, short in enumerate(shorts, 1):
+        day_num = idx + args.day_offset
         run_date = start_d + dt.timedelta(days=idx - 1)
         weekday = run_date.strftime("%a")
         short_slug = slugify(short["id"])
-        sidecar_id = f"{campaign}-day-{idx:02d}-{short_slug}"[:56].rstrip("-")
+        sidecar_id = f"{campaign}-day-{day_num:02d}-{short_slug}"[:56].rstrip("-")
         cron_expr = f"CRON_TZ={tz_name} {minute} {hour} {run_date.day} {run_date.month} *"
 
         prompt = build_daily_prompt(
-            day_num=idx,
-            total_days=total,
+            day_num=day_num,
+            total_days=total_campaign,
             run_date=run_date,
             short=short,
             cfg=cfg,
@@ -193,10 +203,13 @@ def main():
                 prompt,
             ],
             "restart_policy": "always",
-            "display_name": f"{short['id']} Fan-Out (Day {idx}/{total} · {run_date.strftime('%b %d')})",
-            "description": f"Day {idx}/{total} ({weekday} {run_date.isoformat()} {hour:02d}:{minute:02d} {tz_name}): publish {short['id']} across all enabled social channels with network lead tagging and first-comment links.",
+            "display_name": f"{short['id']} Fan-Out (Day {day_num}/{total_campaign} · {run_date.strftime('%b %d')})",
+            "description": f"Day {day_num}/{total_campaign} ({weekday} {run_date.isoformat()} {hour:02d}:{minute:02d} {tz_name}): publish {short['id']} across all enabled social channels with network lead tagging and first-comment links.",
             "agent_permissions": {
-                "access_grants": []
+                "access_grants": [
+                    f"read_file({shorts_dir})",
+                    f"write_file({out_dir})"
+                ]
             },
         }
 
@@ -205,7 +218,7 @@ def main():
         (job_dir / "sidecar.json").write_text(json.dumps(sidecar, indent=2, ensure_ascii=False), encoding="utf-8")
 
         queue_days.append({
-            "day": idx,
+            "day": day_num,
             "date": run_date.isoformat(),
             "weekday": weekday,
             "cron": cron_expr,
@@ -214,7 +227,7 @@ def main():
             "status": "scheduled_disabled",
             "live_urls": {},
         })
-        print(f"  Day {idx:02d}/{total:02d} | {weekday} {run_date.isoformat()} {hour:02d}:{minute:02d} {tz_name} | {sidecar_id}")
+        print(f"  Day {day_num:02d}/{total_campaign:02d} | {weekday} {run_date.isoformat()} {hour:02d}:{minute:02d} {tz_name} | {sidecar_id}")
 
     queue_payload = {
         "campaign": campaign,
@@ -222,11 +235,11 @@ def main():
         "youtube_url": args.youtube_url,
         "blog_url": args.blog_url,
         "service_url": service_url,
-        "total_shorts": total,
+        "total_shorts": total_campaign,
         "days": queue_days,
     }
     queue_path.write_text(json.dumps(queue_payload, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"\n[OK] Wrote {total} sidecar.json files under: {sidecars_root}")
+    print(f"\n[OK] Wrote {total_in_batch} sidecar.json files under: {sidecars_root}")
     print(f"[OK] Wrote distribution ledger: {queue_path}")
     print("\nNote: Copy sidecars/* into ~/.gemini/config/sidecars/ — each automation starts DISABLED until enabled by the user.")
 
