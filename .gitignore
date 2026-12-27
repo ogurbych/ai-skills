@@ -3,6 +3,9 @@ config.json
 config.local.json
 config.yaml
 config.local.yaml
+project.json
+edit_plan.json
+shorts_manifest.json
 glossary.local.json
 tagged_leads_ledger.json
 distribution_queue.json
@@ -18,6 +21,8 @@ distribution_queue.json
 *.m4a
 *.srt
 *.vtt
+/raw/
+/assets/
 work/
 output/
 inserts/

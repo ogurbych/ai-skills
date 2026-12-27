@@ -1,36 +1,42 @@
 <#
 .SYNOPSIS
-  Install the video-growth-engine skill into Antigravity (~/.gemini/config/skills)
-  and cross-agent (~/.agents/skills) directories on Windows PowerShell.
+  Install skills from this repository for Claude Code, Antigravity and other agents.
 .EXAMPLE
   .\install.ps1
+  .\install.ps1 testimonial-video-engine
   .\install.ps1 -Workspace "C:\Users\you\my-project"
 #>
 param(
+  [Parameter(Position = 0, ValueFromRemainingArguments = $true)][string[]]$Skills,
   [string]$Workspace = ""
 )
 
 $ErrorActionPreference = "Stop"
-$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$SkillSrc = Join-Path $ScriptDir "skill\video-growth-engine"
-
-function Install-Target([string]$Dest) {
-  $Parent = Split-Path -Parent $Dest
-  if (-not (Test-Path $Parent)) {
-    New-Item -ItemType Directory -Force -Path $Parent | Out-Null
-  }
-  if (Test-Path $Dest) {
-    Remove-Item -Recurse -Force $Dest
-  }
-  Copy-Item -Recurse -Force $SkillSrc $Dest
-  Write-Host "[OK] Installed skill to: $Dest"
+$Root = Join-Path $PSScriptRoot "skills"
+if (-not $Skills) {
+  $Skills = Get-ChildItem $Root -Directory | Where-Object { Test-Path (Join-Path $_.FullName "SKILL.md") } | ForEach-Object Name
 }
-
-if ($Workspace -ne "") {
-  Install-Target (Join-Path $Workspace ".agents\skills\video-growth-engine")
+$Targets = if ($Workspace) {
+  ".claude\skills", ".agents\skills" | ForEach-Object { Join-Path $Workspace $_ }
 } else {
-  Install-Target (Join-Path $HOME ".gemini\config\skills\video-growth-engine")
-  Install-Target (Join-Path $HOME ".agents\skills\video-growth-engine")
+  ".claude\skills", ".gemini\config\skills", ".agents\skills" | ForEach-Object { Join-Path $HOME $_ }
 }
 
-Write-Host "Done. Copy skill\video-growth-engine\templates\config.example.json to your project as config.json to get started."
+foreach ($Skill in $Skills) {
+  $Src = Join-Path $Root $Skill
+  if (-not (Test-Path (Join-Path $Src "SKILL.md"))) { throw "No skill named '$Skill'" }
+  foreach ($Target in $Targets) {
+    $Dest = Join-Path $Target $Skill
+    if (Test-Path $Dest) {
+      # Replace earlier copies of the same skill; never delete anything else
+      $Md = Join-Path $Dest "SKILL.md"
+      if (-not ((Test-Path $Md) -and (Select-String -Path $Md -Pattern "^name: $Skill$" -Quiet))) {
+        throw "$Dest exists and is not this skill. Move it away and run again."
+      }
+      Remove-Item -Recurse -Force $Dest
+    }
+    New-Item -ItemType Directory -Force -Path $Target | Out-Null
+    Copy-Item -Recurse $Src $Dest
+    Write-Host "[OK] $Dest"
+  }
+}

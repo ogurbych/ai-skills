@@ -1,57 +1,57 @@
 #!/usr/bin/env bash
+# Install skills from this repository for Claude Code, Antigravity and other agents.
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SKILL_SRC="${SCRIPT_DIR}/skill/video-growth-engine"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+WORKSPACE=""
+COPY=0
+SKILLS=()
 
-MODE="global"
-WORKSPACE_DIR=""
+usage() {
+  cat <<'USAGE'
+Usage: ./install.sh [skill ...] [--workspace DIR] [--copy] [--list]
+
+  skill ...         Skills to install (default: all)
+  --workspace DIR   Install into one project instead of your home folder
+  --copy            Copy files instead of linking (links update with git pull)
+  --list            Show available skills
+USAGE
+}
+
+available() { for d in "$ROOT"/skills/*/; do [[ -f "$d/SKILL.md" ]] && basename "$d"; done; }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --workspace)
-      MODE="workspace"
-      WORKSPACE_DIR="$2"
-      shift 2
-      ;;
-    --copy)
-      COPY_MODE=1
-      shift
-      ;;
-    -h|--help)
-      echo "Usage: ./install.sh [--workspace /path/to/project] [--copy]"
-      echo "  Default: installs symlink into ~/.gemini/config/skills/video-growth-engine and ~/.agents/skills/video-growth-engine"
-      exit 0
-      ;;
-    *)
-      echo "Unknown option: $1" >&2
-      exit 1
-      ;;
+    --workspace) [[ $# -ge 2 ]] || { echo "Error: --workspace needs a folder" >&2; exit 1; }; WORKSPACE="$2"; shift 2 ;;
+    --copy) COPY=1; shift ;;
+    --list) available; exit 0 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) echo "Unknown option: $1" >&2; usage >&2; exit 1 ;;
+    *) SKILLS+=("$1"); shift ;;
   esac
 done
-
-install_target() {
-  local dest="$1"
-  mkdir -p "$(dirname "$dest")"
-  rm -rf "$dest"
-  if [[ "${COPY_MODE:-0}" == "1" ]]; then
-    cp -R "$SKILL_SRC" "$dest"
-    echo "[OK] Copied skill to: $dest"
-  else
-    ln -s "$SKILL_SRC" "$dest"
-    echo "[OK] Linked skill to: $dest -> $SKILL_SRC"
-  fi
-}
-
-if [[ "$MODE" == "workspace" ]]; then
-  if [[ -z "$WORKSPACE_DIR" ]]; then
-    echo "Error: --workspace requires a directory path" >&2
-    exit 1
-  fi
-  install_target "${WORKSPACE_DIR}/.agents/skills/video-growth-engine"
-else
-  install_target "${HOME}/.gemini/config/skills/video-growth-engine"
-  install_target "${HOME}/.agents/skills/video-growth-engine"
+if [[ ${#SKILLS[@]} -eq 0 ]]; then
+  while IFS= read -r s; do SKILLS+=("$s"); done < <(available)
 fi
 
-echo "Done. Copy skill/video-growth-engine/templates/config.example.yaml to your project as config.yaml to get started."
+if [[ -n "$WORKSPACE" ]]; then
+  TARGETS=("$WORKSPACE/.claude/skills" "$WORKSPACE/.agents/skills")
+else
+  TARGETS=("$HOME/.claude/skills" "$HOME/.gemini/config/skills" "$HOME/.agents/skills")
+fi
+
+for skill in "${SKILLS[@]}"; do
+  src="$ROOT/skills/$skill"
+  [[ -f "$src/SKILL.md" ]] || { echo "Error: no skill named '$skill'. Run ./install.sh --list" >&2; exit 1; }
+  for target in "${TARGETS[@]}"; do
+    dest="$target/$skill"
+    # Replace links and earlier copies of the same skill; never delete anything else
+    if [[ -e "$dest" && ! -L "$dest" ]] && ! grep -qs "^name: $skill\$" "$dest/SKILL.md"; then
+      echo "Error: $dest exists and is not this skill. Move it away and run again." >&2; exit 1
+    fi
+    mkdir -p "$target"
+    rm -rf "$dest"
+    if [[ $COPY -eq 1 ]]; then cp -R "$src" "$dest"; else ln -s "$src" "$dest"; fi
+    echo "[OK] $dest"
+  done
+done

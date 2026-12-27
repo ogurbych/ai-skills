@@ -7,7 +7,8 @@ description: >-
   resync timecodes, visually enrich the video, publish to YouTube and a WordPress
   blog (creating or updating the post via WPVibe with VideoObject schema), slice into
   optimal Shorts, and schedule one Short per day (including weekends) across all
-  social channels with network lead tagging and first-comment links.
+  social channels with network lead tagging and first-comment links. For customer
+  testimonials cut from several interviews, use testimonial-video-engine instead.
 ---
 
 # Video Growth Engine

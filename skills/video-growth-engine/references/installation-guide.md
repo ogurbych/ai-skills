@@ -4,7 +4,7 @@ Complete setup instructions for every local tool, Python package, scientific ren
 
 After installing, verify your machine in one command:
 ```bash
-python3 skill/video-growth-engine/scripts/00_check_environment.py
+python3 skills/video-growth-engine/scripts/00_check_environment.py
 ```
 
 ---
@@ -223,6 +223,6 @@ chmod +x install.sh
    - Never store raw social passwords in config files or prompts.
 4. **Verify Everything:**
    ```bash
-   python3 skill/video-growth-engine/scripts/00_check_environment.py \
+   python3 skills/video-growth-engine/scripts/00_check_environment.py \
      --whisper-python ~/.venvs/vge-asr/bin/python
    ```
