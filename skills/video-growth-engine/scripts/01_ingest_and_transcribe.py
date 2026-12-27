@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import wave
 from pathlib import Path
 
 
@@ -64,11 +65,23 @@ def extract_wav(video_path: Path, wav_path: Path) -> None:
     ])
 
 
+def load_wav_samples(wav_path: Path):
+    """Read the 16 kHz mono WAV from extract_wav() as float32 samples.
+
+    faster-whisper decodes file paths with PyAV, and some version pairs crash there
+    (open() got an unexpected keyword argument 'metadata_errors'). Samples skip PyAV.
+    """
+    import numpy as np
+    with wave.open(str(wav_path)) as w:
+        return np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768.0
+
+
 def transcribe_whisper(wav_path: Path, workdir: Path, model: str, language: str | None, whisper_python: str | None = None) -> tuple[Path, Path]:
     if whisper_python:
         # Delegate to an isolated Python environment (e.g., conda/venv with faster-whisper)
         helper = r"""
-import json, sys
+import json, sys, wave
+import numpy as np
 from faster_whisper import WhisperModel
 wav_p, out_srt, out_json, model_name, lang = sys.argv[1:6]
 lang = None if lang == "AUTO" else lang
@@ -77,7 +90,9 @@ def fmt(sec):
     h, r = divmod(ms, 3600000); m, r = divmod(r, 60000); s, ms = divmod(r, 1000)
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 wm = WhisperModel(model_name, device="auto", compute_type="auto")
-segs_iter, _ = wm.transcribe(wav_p, language=lang, word_timestamps=True)
+with wave.open(wav_p) as w:
+    audio = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768.0
+segs_iter, _ = wm.transcribe(audio, language=lang, word_timestamps=True)
 segments, srt_lines = [], []
 for idx, seg in enumerate(segs_iter, 1):
     words = [{"start": round(w.start, 3), "end": round(w.end, 3), "word": w.word} for w in (seg.words or [])]
@@ -119,7 +134,7 @@ open(out_json, "w", encoding="utf-8").write(json.dumps({"segments": segments}, i
         ) from exc
 
     wm = WhisperModel(model, device="auto", compute_type="auto")
-    segs_iter, _ = wm.transcribe(str(wav_path), language=language, word_timestamps=True)
+    segs_iter, _ = wm.transcribe(load_wav_samples(wav_path), language=language, word_timestamps=True)
     segments = []
     srt_lines = []
     for idx, seg in enumerate(segs_iter, 1):
