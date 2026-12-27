@@ -1,0 +1,25 @@
+{
+  "use_intro": true,
+  "timeline": [
+    {
+      "id": "s01_problem", "beat": "Problem", "chapter": "Why the client needed AI",
+      "source": "client", "start": 38.4, "end": 61.0,
+      "remove": [[44.12, 44.80]],
+      "quote": { "text": "We tried to build it ourselves and lost half a year.", "author": "Jane, Client Name", "from": 12.0, "to": 17.0 }
+    },
+    {
+      "id": "s02_problem_visual", "beat": "Problem, shown",
+      "source": "client", "start": 61.0, "end": 74.5,
+      "visual": { "file": "assets/visuals/manual_process.png", "from": 1.0, "to": 12.0, "speaker": "corner", "corner": "bottom_right" }
+    },
+    {
+      "id": "s03_architect_view", "beat": "Same question, engineer's angle",
+      "source": "architect", "start": 21.2, "end": 40.0
+    },
+    {
+      "id": "s04_architect_visual", "beat": "Solution, shown", "chapter": "What we built",
+      "source": "architect", "start": 40.0, "end": 58.3,
+      "visual": { "file": "assets/visuals/simplified_flow.mp4", "from": 0, "to": 9.0, "speaker": "none" }
+    }
+  ]
+}
