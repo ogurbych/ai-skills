@@ -93,17 +93,25 @@ def wants_name(timeline: list[dict], i: int) -> bool:
     return seg.get("lower_third", all(s["source"] != seg["source"] for s in timeline[:i]))
 
 
-def render_segment(seg: dict, named: bool, project: dict, base: Path, segdir: Path, W: int, H: int, fps: int, draft: bool) -> Path:
+def name_caption(timeline: list[dict], i: int, project: dict) -> dict | None:
+    """The speaker whose name is drawn on this segment, or None. QA screens exactly what this returns."""
+    seg = timeline[i]
+    speaker = project["speakers"].get(project["sources"][seg["source"]].get("speaker", ""))
+    covered = seg.get("visual") and float(seg["visual"].get("from", 0)) < 4.2
+    # The name belongs under the face, never on top of a visual
+    return speaker if speaker and wants_name(timeline, i) and not covered else None
+
+
+def render_segment(seg: dict, speaker: dict | None, project: dict, base: Path, segdir: Path, W: int, H: int, fps: int, draft: bool) -> Path:
     src = project["sources"][seg["source"]]
     video = resolve(base, src["file"])
     clean = base / "work" / "denoised" / f"{seg['source']}.wav"
     audio = clean if clean.exists() and src.get("use_denoised", True) else video
     brand = project["brand"]
-    speaker = project["speakers"].get(src.get("speaker", ""), {})
     visual = seg.get("visual")
     vfile = resolve(base, visual["file"]) if visual else None
 
-    stamp = [seg, named, src, speaker, brand, W, H, fps, draft] + [
+    stamp = [seg, src, speaker, brand, W, H, fps, draft] + [
         [str(p), p.stat().st_mtime_ns] for p in (video, audio, vfile) if p]
     key = hashlib.sha1(json.dumps(stamp, sort_keys=True).encode()).hexdigest()[:12]
     out = segdir / f"{re.sub(r'[^A-Za-z0-9_-]', '_', seg['id'])}_{key}.mov"
@@ -163,10 +171,8 @@ def render_segment(seg: dict, named: bool, project: dict, base: Path, segdir: Pa
         cur, idx = "cur1", idx + 1
 
     cards = []
-    if named and speaker:
-        first = visual and float(visual.get("from", 0)) < 4.2
-        if not first:  # the name belongs under the face, never on top of a visual
-            cards.append((lower_third(brand, speaker["name"], speaker.get("title", ""), W, H), 0.4, min(4.2, dur)))
+    if speaker:
+        cards.append((lower_third(brand, speaker["name"], speaker.get("title", ""), W, H), 0.4, min(4.2, dur)))
     if seg.get("quote"):
         q = seg["quote"]
         cards.append((quote_card(brand, q["text"], q.get("author", ""), W, H), float(q.get("from", 0)), float(q.get("to", dur))))
@@ -240,7 +246,8 @@ def main():
             t += (b - a) / fps
         entries.append({"id": seg["id"], "source": seg["source"], "beat": seg.get("beat", ""), "start": round(start, 3), "end": round(t, 3),
                         "source_start": seg["start"], "source_end": seg["end"], "cuts": joins,
-                        "visual": seg.get("visual"), "quote": seg.get("quote")})
+                        "visual": seg.get("visual"), "quote": seg.get("quote"),
+                        "name_caption": name_caption(plan["timeline"], i, project)})
         if seg.get("chapter"):
             chapters.append((0.0 if not chapters else start, seg["chapter"]))
 
@@ -251,6 +258,8 @@ def main():
     if args.check:
         return
 
+    # Subtitles get corrected and redacted; QA needs the words that are actually audible
+    save_json(base / "work" / "spoken_words.json", words_payload([dict(w) for w in words]))
     words = fix_terms(words, {**project.get("glossary", {}), **{x: "" for x in project.get("redact_terms", [])}})
     for prev, w in zip(words, words[1:]):  # removing an opening "Um," must not leave a lowercase sentence
         if prev["word"][-1] in ".?!":
@@ -276,7 +285,7 @@ def main():
                  "-c:v", "libx264", "-crf", 24 if args.preview else 14, "-video_track_timescale", 90000, "-c:a", "pcm_s16le", part])
         parts.append(part)
     for i, seg in enumerate(plan["timeline"]):
-        parts.append(render_segment(seg, wants_name(plan["timeline"], i), project, base, segdir, W, H, fps, args.preview))
+        parts.append(render_segment(seg, name_caption(plan["timeline"], i, project), project, base, segdir, W, H, fps, args.preview))
 
     listing = segdir / "list.txt"
     listing.write_text("".join(f"file '{p.name}'\n" for p in parts), encoding="utf-8")

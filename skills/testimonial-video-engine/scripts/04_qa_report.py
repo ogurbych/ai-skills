@@ -40,6 +40,16 @@ def repeated(words: list[dict], n: int = 6) -> list[tuple[float, float, str]]:
     return hits
 
 
+def tokens(text: str) -> list[str]:
+    return re.findall(r"\w+", text.lower())
+
+
+def spoken_at(term: list[str], words: list[dict]) -> list[float]:
+    """Times where the term is said. Splits "Falcon-network" and "Falcon's" so they still match."""
+    toks = [(t, w["start"]) for w in words for t in tokens(w["word"])]
+    return [toks[i][1] for i in range(len(toks) - len(term) + 1) if [t for t, _ in toks[i:i + len(term)]] == term]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--project", default="project.json")
@@ -55,9 +65,19 @@ def main():
         raise SystemExit("nothing to check: run 03_assemble_testimonial.py first")
     video = Path(args.video).resolve() if args.video else renders[-1]
     segs, intro_end = tl["segments"], tl["intro_end"]
-    words = flat_words(load_json(base / "work" / "final_words.json"))
+    spoken_file = base / "work" / "spoken_words.json"
+    if not spoken_file.exists() or any("name_caption" not in e for e in segs):
+        raise SystemExit("this render was made by an older version: run 03_assemble_testimonial.py again")
+    words = flat_words(load_json(spoken_file))  # audible words, before subtitle fixes and redactions
+    subtitles = flat_words(load_json(base / "work" / "final_words.json"))
     body = [w for w in words if w["start"] >= intro_end]
     fail, warn, info = [], [], []
+
+    heard = []
+    if args.retranscribe:
+        from faster_whisper import WhisperModel
+        model = WhisperModel(args.retranscribe, device="auto", compute_type="auto")
+        heard = [{"start": w.start, "word": w.word} for s in whisper(video, model) for w in s.words or []]
 
     m = ffprobe(video)
     lo, hi = project.get("video", {}).get("target_minutes", [4, 8])
@@ -84,22 +104,25 @@ def main():
     for first, again, text in repeated(body):
         warn.append(f"{tc(again)}: repeats {tc(first)}: \"{text}...\"")
 
-    # Confidential terms: spoken, on-screen text, and file names of visuals
-    spoken = " ".join(norm(w["word"]) for w in words)
-    shown = [(e["start"], e["quote"]["text"]) for e in segs if e.get("quote")]
-    shown += [(e["start"], Path(e["visual"]["file"]).stem) for e in segs if e.get("visual")]
-    shown += [(0.0, r.get("caption", "")) for r in project.get("intro", {}).get("rundown", [])]
-    terms = [t for t in project.get("confidential_terms", []) if t.strip()]
+    # Confidential terms: speech, all text drawn on screen, and file names of visuals.
+    # Speech is checked in every transcript, because Whisper may mishear a term that the glossary then corrects.
+    shown = [(e["start"], "quote", f"{e['quote']['text']} {e['quote'].get('author', '')}") for e in segs if e.get("quote")]
+    shown += [(e["start"], "name caption", f"{e['name_caption']['name']} {e['name_caption'].get('title', '')}") for e in segs if e["name_caption"]]
+    shown += [(e["start"], "file name", Path(e["visual"]["file"]).stem) for e in segs if e.get("visual")]
+    if intro_end:
+        client = project.get("client", {})
+        shown.append((0.0, "intro", f"{client.get('name', '')} {client.get('title', '')}"))
+        shown += [(0.0, "rundown caption", r.get("caption", "")) for r in project.get("intro", {}).get("rundown", [])]
+    terms = [t for t in project.get("confidential_terms", []) if tokens(t)]
     for term in terms:
-        key = " ".join(norm(x) for x in term.split())
-        toks = key.split()
-        if f" {key} " in f" {spoken} ":
-            for i in range(len(words) - len(toks) + 1):
-                if [norm(w["word"]) for w in words[i:i + len(toks)]] == toks:
-                    fail.append(f"{tc(words[i]['start'])}: confidential term spoken: \"{term}\"")
-        for t, text in shown:
-            if key in " ".join(norm(x) for x in re.split(r"[\s_-]+", text)):
-                fail.append(f"{tc(t)}: confidential term in on-screen text or file name: \"{term}\"")
+        times = []
+        for t in sorted(t for source in (words, subtitles, heard) for t in spoken_at(tokens(term), source)):
+            if not times or t - times[-1] > 1.0:  # the same moment found in several transcripts
+                times.append(t)
+        fail += [f"{tc(t)}: confidential term spoken: \"{term}\"" for t in times]
+        for t, where, text in shown:
+            if " ".join(tokens(term)) in " ".join(tokens(text.replace("_", " "))):
+                fail.append(f"{tc(t)}: confidential term in {where}: \"{term}\"")
     if not terms:
         warn.append("confidential_terms is empty in project.json: nothing was screened")
 
@@ -117,11 +140,8 @@ def main():
     info.append("On screen: " + ", ".join(f"{k} {v / total:.0%}" for k, v in screen.items()) + f"; no face {hidden / total:.0%}")
 
     if args.retranscribe:
-        from faster_whisper import WhisperModel
-        model = WhisperModel(args.retranscribe, device="auto", compute_type="auto")
-        got = [{"start": w.start, "word": w.word} for s in whisper(video, model) for w in s.words or []]
         cuts = [c for e in segs for c in e["cuts"]]
-        a, b = [norm(w["word"]) for w in words], [norm(w["word"]) for w in got]
+        a, b = [norm(w["word"]) for w in words], [norm(w["word"]) for w in heard]
         for op, i0, i1, j0, j1 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
             if op == "equal" or i0 >= len(words):
                 continue
